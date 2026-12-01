@@ -1,0 +1,30 @@
+# Keeps the free Render review site from going to sleep.
+# Render's free plan stops the site after 15 minutes without visitors, and the
+# next visitor then waits about a minute. This visits it every 10 minutes.
+#
+# Note: GitHub pauses scheduled workflows after 60 days with no commits to the
+# repo. If that happens: GitHub > Actions > "Keep review site awake" > Enable workflow.
+name: Keep review site awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Visit the site
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 120 https://baturasys.onrender.com/index.jsp || true)
+            echo "Attempt $i: HTTP $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "Review site did not answer with 200"
+          exit 1
