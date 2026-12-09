@@ -1,18 +1,18 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, java.time.LocalDate, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, java.time.LocalDate, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 // Init cart session
-List<CartItem> cart = c.cart();
+List<BookingItem> cart = c.cart();
 if (c.sess("booking_date") == null)        c.sessSet("booking_date", LocalDate.now().plusDays(1).toString());
 if (c.sess("booking_rental_type") == null) c.sessSet("booking_rental_type", "On-site");
 
 // Session date must be a valid date that hasn't passed
-if (!Fn.validBookingDate((String) c.sess("booking_date"))) {
+if (!BookingHandler.isValidDate((String) c.sess("booking_date"))) {
     c.sessSet("booking_date", LocalDate.now().plusDays(1).toString());
     c.clearCart();
 }
 
-int closeHour = Fn.closeHour();
+int closeHour = BookingHandler.closeHour();
 
 // Handle POST actions
 if (c.isPost()) {
@@ -20,7 +20,7 @@ if (c.isPost()) {
 
     if (action.equals("set_date")) {
         String newDate = c.postTrim("date");
-        if (!Fn.validBookingDate(newDate)) {
+        if (!BookingHandler.isValidDate(newDate)) {
             c.setFlash("Please choose today or a future date.", "danger");
         } else if (!newDate.equals(c.sess("booking_date"))) {
             c.sessSet("booking_date", newDate);
@@ -39,41 +39,19 @@ if (c.isPost()) {
     if (action.equals("add_item")) {
         String actId = c.postTrim("activity_id");
         String slot  = c.postTrim("slot");
-        int hours = Fn.clamp(Fn.toInt(c.has("hours") ? c.post("hours") : "1"), 1, 7);
-        int count = Fn.clamp(Fn.toInt(c.has("count") ? c.post("count") : "1"), 1, 10);
-        boolean isOff = "Off-site".equals(c.sess("booking_rental_type"));
-        if (!isOff && !Fn.empty(slot)) {
-            // On-site bookings must finish by closing time.
-            int startHour = Fn.toInt(slot.split(":")[0]);
-            int maxHours = closeHour - startHour;
-            if (maxHours >= 1) hours = Math.min(hours, maxHours);
-        }
-        if (!Fn.empty(actId) && !Fn.empty(slot)) {
-            Activity meta = Fn.activityMeta(actId);
-            CartItem item = new CartItem();
-            item.activityId   = actId;
-            item.activityName = actId.equals("kayak") ? "Kayaking (Single)" : meta.name;
-            item.emoji        = meta.emoji;
-            item.swatch       = meta.swatch;
-            item.slot         = slot;
-            item.hours        = hours;
-            item.count        = count;
-            item.rate         = isOff ? meta.offsiteRate : meta.rate;
-            item.unit         = isOff ? meta.offsiteUnit : meta.unit;
-            item.date         = (String) c.sess("booking_date");
-            item.rentalType   = (String) c.sess("booking_rental_type");
-            // Server-side check: valid activity/slot and enough free watercraft
-            // (bookings already made + what is already in this cart).
-            String err = Fn.checkItem(item, Fn.availability(item.date, c.cart(), null), closeHour);
-            if (err != null) c.setFlash(err, "danger");
-            else c.cart().add(item);
+        int hours = Fn.toInt(c.has("hours") ? c.post("hours") : "1");
+        int count = Fn.toInt(c.has("count") ? c.post("count") : "1");
+        // Checks the activity/slot, closing time and free watercraft, then adds it to the cart
+        try {
+            BookingHandler.addToCart(c.cart(), actId, slot, hours, count,
+                    (String) c.sess("booking_date"), (String) c.sess("booking_rental_type"));
+        } catch (HandlerException e) {
+            c.setFlash(e.getMessage(), "danger");
         }
     }
 
     if (action.equals("remove_item")) {
-        int idx = Fn.toInt(c.has("idx") ? c.post("idx") : "-1");
-        List<CartItem> cc = c.cart();
-        if (idx >= 0 && idx < cc.size()) cc.remove(idx);
+        BookingHandler.removeFromCart(c.cart(), Fn.toInt(c.has("idx") ? c.post("idx") : "-1"));
     }
 
     if (action.equals("clear_cart")) c.clearCart();
@@ -92,30 +70,30 @@ String rentalType = (String) c.sess("booking_rental_type");
 cart              = c.cart();
 boolean isOffsite = rentalType.equals("Off-site");
 
-List<String> activityIds = Fn.ACTIVITY_IDS;
-List<String> allSlots    = Fn.slots();
+List<String> activityIds = Activity.IDS;
+List<String> allSlots    = Booking.slots();
 
-List<String> pickupTimes = Fn.PICKUP_TIMES;
+List<String> pickupTimes = Booking.PICKUP_TIMES;
 
 // Pre-select activity from ?activity= param
 String preSelectAct = activityIds.contains(c.get("activity")) ? c.get("activity") : "";
 
 // Availability = fleet - bookings holding a unit - this session's cart
-Fn.Availability av = Fn.availability(date, cart, null);
+Availability av = BookingHandler.checkAvailability(date, cart);
 Map<String, Map<String, Integer>> avail = av.onsite;
 Map<String, Integer> offsiteAvail = av.offsite;
 
 // Cart totals
 double cartTotal = 0;
 int cartUnits = 0;
-for (CartItem item : cart) {
+for (BookingItem item : cart) {
     cartTotal += item.rate * item.hours * item.count;
     cartUnits += item.count;
 }
 
 Map<String, Object> rates = new LinkedHashMap<>(), offRates = new LinkedHashMap<>(), names = new LinkedHashMap<>();
 for (String a : activityIds) {
-    Activity am = Fn.activityMeta(a);
+    Activity am = Activity.get(a);
     rates.put(a, am.rate);
     offRates.put(a, am.offsiteRate);
     names.put(a, a.equals("kayak") ? "Kayaking (Single)" : am.name);
@@ -177,7 +155,7 @@ for (String a : activityIds) {
       <div class="fw-800 fs-14 mb-12">Select an activity to add</div>
       <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:20px">
         <% for (String actId : activityIds) {
-          Activity m = Fn.activityMeta(actId);
+          Activity m = Activity.get(actId);
           int maxAvail;
           if (isOffsite) {
               maxAvail = offsiteAvail.getOrDefault(actId, 0);
@@ -312,7 +290,7 @@ for (String a : activityIds) {
         <% } else { %>
 
         <% for (int idx = 0; idx < cart.size(); idx++) {
-          CartItem item = cart.get(idx);
+          BookingItem item = cart.get(idx);
           double itemAmt = item.rate * item.hours * item.count;
           boolean isOff = "Off-site".equals(item.rentalType);
           String slotLbl = isOff

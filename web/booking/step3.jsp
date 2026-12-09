@@ -1,7 +1,7 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
-List<CartItem> cart = c.cart();
+List<BookingItem> cart = c.cart();
 if (cart.isEmpty()) { c.redirect(c.BASE + "booking/step1.jsp"); return; }
 
 Row customer = c.currentCustomer();
@@ -10,7 +10,7 @@ String error = "";
 // Totals
 double cartTotal = 0;
 int cartUnits = 0;
-for (CartItem item : cart) {
+for (BookingItem item : cart) {
     cartTotal += item.rate * item.hours * item.count;
     cartUnits += item.count;
 }
@@ -18,46 +18,18 @@ for (CartItem item : cart) {
 if (c.isPost()) {
     String name  = c.postTrim("name");
     String phone = c.postTrim("phone");
-    if (Fn.empty(name) || Fn.empty(phone)) {
-        error = "Please enter a valid name and phone number.";
-    } else {
-        Integer custId = customer != null ? customer.i("id") : null;
-        List<Integer> bookingIds = new ArrayList<>();
-        String groupRef = null;
-
-        synchronized (Fn.BOOKING_LOCK) {
-            // Re-check the whole cart against live availability right before booking
-            // (the browser's check can be bypassed, and others may have booked meanwhile).
-            int closeHour = Fn.closeHour();
-            List<CartItem> checked = new ArrayList<>();
-            for (CartItem item : cart) {
-                String err = !Fn.validBookingDate(item.date) ? "That booking date is no longer available."
-                           : Fn.checkItem(item, Fn.availability(item.date, checked, null), closeHour);
-                if (err != null) { error = err + " Please update your booking."; break; }
-                checked.add(item);
-            }
-
-            if (error.isEmpty()) {
-                for (CartItem item : cart) {
-                    for (int i = 0; i < item.count; i++) {
-                        String ref = Fn.generateRef(item.date);
-                        if (groupRef == null) groupRef = ref;
-                        long id = Db.insert("INSERT INTO bookings (ref,group_ref,customer_id,customer_name,customer_phone,activity_id,booking_date,slot,hours,rental_type,amount,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,'PENDING_PAYMENT')",
-                                ref, groupRef, custId, name, phone, item.activityId, item.date, item.slot, item.hours, item.rentalType, item.rate * item.hours);
-                        bookingIds.add((int) id);
-                    }
-                }
-            }
-        }
-
-        if (error.isEmpty()) {
-            c.sessSet("current_booking_ids", bookingIds);
-            c.sessSet("current_booking_id", bookingIds.get(0));
-            c.allowBookingGroup(groupRef);   // this visitor may view/pay this booking
-            c.clearCart();
-            c.redirect(c.BASE + "booking/step4.jsp");
-            return;
-        }
+    Integer custId = customer != null ? customer.i("id") : null;
+    try {
+        // Re-checks the whole cart against live availability, then saves the bookings
+        BookingHandler.Confirmation conf = BookingHandler.confirmBooking(cart, custId, name, phone);
+        c.sessSet("current_booking_ids", conf.bookingIds);
+        c.sessSet("current_booking_id", conf.bookingIds.get(0));
+        c.allowBookingGroup(conf.groupRef);   // this visitor may view/pay this booking
+        c.clearCart();
+        c.redirect(c.BASE + "booking/step4.jsp");
+        return;
+    } catch (HandlerException e) {
+        error = e.getMessage();
     }
 }
 %><%= c.pageHead("Book · Details") %><%= c.customerNav() %>
@@ -106,7 +78,7 @@ if (c.isPost()) {
       <div class="fw-800 fs-14 mb-4">Booking summary</div>
       <div class="fs-12 text-muted mb-14"><%= Fn.h(Fn.dateLabel((String) c.sess("booking_date"))) %></div>
 
-      <% for (CartItem item : cart) {
+      <% for (BookingItem item : cart) {
         double itemAmt = item.rate * item.hours * item.count;
       %>
       <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--border-2)">

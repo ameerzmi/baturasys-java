@@ -1,27 +1,15 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
-Map<String, String> settings = Fn.getAllSettings();
+Map<String, String> settings = SettingHandler.getAllSettings();
 String openTime  = Fn.opt(settings, "open_time", "09:00");
 String closeTime = Fn.opt(settings, "close_time", "18:00");
 String hoursLabel = Fn.fmtHour(openTime) + "–" + Fn.fmtHour(closeTime);
 
 // Activity types to show on home
 List<String> activityIds = Arrays.asList("kayak", "canoe", "paddle", "cruise");
-Map<String, Integer> availCounts = new LinkedHashMap<>();
-for (String type : Fn.ACTIVITY_IDS) {
-    availCounts.put(type, Db.scalarInt("SELECT COUNT(*) FROM watercraft WHERE activity_id=? AND status='AVAILABLE'", type));
-}
-
-// Paid & approved bookings for today already claim a unit even though it
-// isn't assigned/checked in yet — don't count those units as available.
-Map<String, Integer> confirmedToday = new HashMap<>();
-for (Row row : Db.all("SELECT activity_id, COUNT(*) AS cnt FROM bookings WHERE status='CONFIRMED' AND booking_date=CURRENT_DATE GROUP BY activity_id")) {
-    confirmedToday.put(row.s("activity_id"), row.i("cnt"));
-}
-for (Map.Entry<String, Integer> e : availCounts.entrySet()) {
-    e.setValue(Math.max(0, e.getValue() - confirmedToday.getOrDefault(e.getKey(), 0)));
-}
+// Free watercraft per activity (available units minus today's confirmed bookings)
+Map<String, Integer> availCounts = BookingHandler.availableNow();
 
 // Kayaking (Double) isn't shown as its own home card, so fold it into
 // the Kayaking count — the split is chosen on the next step.
@@ -56,7 +44,7 @@ for (String id : activityIds) totalAvail += availCounts.get(id);
 
   <div class="activity-grid">
     <% for (String id : activityIds) {
-      Activity m = Fn.activityMeta(id);
+      Activity m = Activity.get(id);
       int avail = availCounts.getOrDefault(id, 0);
     %>
     <a href="<%= c.BASE %>booking/step1.jsp?activity=<%= id %>" class="activity-card bsy-tap" style="text-decoration:none">

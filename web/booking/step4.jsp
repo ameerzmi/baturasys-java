@@ -1,4 +1,4 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, java.io.File, javax.servlet.http.Part, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, java.io.File, javax.servlet.http.Part, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 // Support both multi-booking (current_booking_ids) and legacy single (current_booking_id)
@@ -9,9 +9,7 @@ if (bookingIds.isEmpty() && c.sess("current_booking_id") != null) {
 if (bookingIds.isEmpty()) { c.redirect(c.BASE + "booking/step1.jsp"); return; }
 
 // Load all bookings
-StringBuilder ph = new StringBuilder();
-for (int i = 0; i < bookingIds.size(); i++) ph.append(i == 0 ? "?" : ",?");
-List<Row> bookings = Db.all("SELECT * FROM bookings WHERE id IN (" + ph + ")", bookingIds.toArray());
+List<Row> bookings = BookingHandler.getBookings(bookingIds);
 if (bookings.isEmpty()) { c.redirect(c.BASE + "booking/step1.jsp"); return; }
 
 double totalAmount = 0;
@@ -30,17 +28,14 @@ if (!c.canViewBooking(firstBooking)) {
 // A receipt can only be (re)submitted while the booking is unpaid or was rejected.
 // (Previously a confirmed/checked-in/completed booking could be pushed back to
 //  "awaiting verification" and approved again, recording the payment twice.)
-List<Row> payable = new ArrayList<>();
-for (Row b : bookings) {
-    if ("PENDING_PAYMENT".equals(b.s("status")) || "REJECTED".equals(b.s("status"))) payable.add(b);
-}
+List<Row> payable = PaymentHandler.payableBookings(bookings);
 if (payable.isEmpty()) {
     c.setFlash("This booking no longer needs a payment receipt.", "info");
     c.redirect(c.BASE + "booking/status.jsp?id=" + firstBooking.i("id"));
     return;
 }
 
-Map<String, String> settings = Fn.getAllSettings();
+Map<String, String> settings = SettingHandler.getAllSettings();
 String qrPath   = Fn.opt(settings, "qr_image_path", "");
 String bankName = Fn.opt(settings, "bank_name", "Maybank");
 String bankAcct = Fn.opt(settings, "bank_account", "—");
@@ -50,48 +45,17 @@ if (c.isPost()) {
     Part file = null;
     try { file = request.getPart("receipt"); } catch (Exception e) { file = null; }
     String fname = file != null ? file.getSubmittedFileName() : null;
-    if (file == null || fname == null || fname.isEmpty()) {
-        error = "Please choose a receipt image.";
-    } else if (!fname.toLowerCase().matches(".*\\.(jpg|jpeg|png)$")) {
-        error = "Only JPG, JPEG and PNG image files are allowed.";
-    } else if (file.getSize() > Config.MAX_UPLOAD_BYTES) {
-        error = "File size exceeds the 5 MB limit. Please upload a smaller image.";
-    } else {
-      synchronized (Fn.BOOKING_LOCK) {
-        // Rejected bookings gave their watercraft back - make sure it's still free
-        List<Integer> payableIds = new ArrayList<>();
-        for (Row b : payable) payableIds.add(b.i("id"));
-        List<CartItem> checked = new ArrayList<>();
-        for (Row b : payable) {
-            if (!"REJECTED".equals(b.s("status"))) continue;
-            // legacy slots outside the bookable list aren't tracked by availability
-            if (!Fn.slots().contains(b.s("slot")) && !Fn.PICKUP_TIMES.contains(b.s("slot"))) continue;
-            CartItem it = new CartItem();
-            it.activityId = b.s("activity_id"); it.slot = b.s("slot"); it.hours = b.i("hours");
-            it.count = 1; it.date = b.s("booking_date"); it.rentalType = b.s("rental_type");
-            String err = Fn.checkItem(it, Fn.availability(it.date, checked, payableIds), 24);
-            if (err != null) { error = err + " Please make a new booking."; break; }
-            checked.add(it);
+    try {
+        // Checks the file, re-checks rejected bookings are still free, saves the receipt
+        // and sends the bookings for verification
+        try (java.io.InputStream in = file != null ? file.getInputStream() : null) {
+            PaymentHandler.uploadReceipt(payable, firstBooking.i("id"), fname, file != null ? file.getSize() : 0, in);
         }
-        if (error.isEmpty()) {
-        String ext = fname.substring(fname.lastIndexOf('.') + 1).toLowerCase();
-        File dir = new File(Config.UPLOAD_DIR + "receipts/");
-        if (!dir.isDirectory()) dir.mkdirs();
-        String destName = "receipt_" + firstBooking.i("id") + "_" + (System.currentTimeMillis() / 1000L) + "." + ext;
-        try (java.io.InputStream in = file.getInputStream()) {
-            java.nio.file.Files.copy(in, new File(dir, destName).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        }
-        String relPath = "receipts/" + destName;
-
-        for (Integer bid : payableIds) {
-            Db.exec("UPDATE bookings SET status='AWAITING_VERIFICATION', receipt_path=? WHERE id=? AND status IN ('PENDING_PAYMENT','REJECTED')", relPath, bid);
-        }
-
         c.setFlash("Receipt submitted — staff will verify shortly.", "ok");
         c.redirect(c.BASE + "booking/status.jsp?id=" + firstBooking.i("id") + "&new=1");
         return;
-        }
-      }
+    } catch (HandlerException e) {
+        error = e.getMessage();
     }
 }
 %><%= c.pageHead("Book · Pay") %><%= c.customerNav() %>
@@ -157,7 +121,7 @@ if (c.isPost()) {
         <div class="fw-800 fs-14 mb-4">Your booking</div>
         <div class="fs-12 text-muted mono mb-12"><%= Fn.h(groupRef) %></div>
         <% for (Row b : bookings) {
-          Activity m = Fn.activityMeta(b.s("activity_id"));
+          Activity m = Activity.get(b.s("activity_id"));
         %>
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
           <span style="font-size:18px;flex:none"><%= m.emoji %></span>

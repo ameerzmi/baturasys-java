@@ -1,13 +1,10 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 if (!c.requireStaff()) return;
 Row staff = c.currentStaff();
 
-List<Row> tasks = Db.all("SELECT t.*, w.name as wc_name FROM maintenance_tasks t "
-    + "LEFT JOIN watercraft w ON t.watercraft_id = w.identifier "
-    + "WHERE t.assignee_id = ? AND t.status NOT IN ('APPROVED') "
-    + "ORDER BY CASE WHEN t.status='OVERDUE' THEN 1 WHEN t.status='IN_PROGRESS' THEN 2 WHEN t.status='SCHEDULED' THEN 3 WHEN t.status='COMPLETED' THEN 4 WHEN t.status='APPROVED' THEN 5 ELSE 0 END, t.scheduled_date", staff.s("staff_id"));
+List<Row> tasks = MaintenanceHandler.getMyTasks(staff.s("staff_id"));
 
 Map<String, String[]> stMap = new HashMap<String, String[]>();
 stMap.put("SCHEDULED",   new String[]{"Scheduled", "#eef1f1", "#56646a"});

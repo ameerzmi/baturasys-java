@@ -1,15 +1,16 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 if (!c.requireManager()) return;
 
-double revenue  = Db.scalarDouble("SELECT COALESCE(SUM(amount),0) FROM transactions WHERE type='Rental'");
-double expenses = Db.scalarDouble("SELECT COALESCE(SUM(ABS(amount)),0) FROM transactions WHERE type='Expense'");
-int fleetAvail  = Db.scalarInt("SELECT COUNT(*) FROM watercraft WHERE status='AVAILABLE'");
-int fleetTotal  = Db.scalarInt("SELECT COUNT(*) FROM watercraft WHERE status<>'RETIRED'");
+Map<String, Object> dash = ReportHandler.getDashboard();
+double revenue  = (Double) dash.get("revenue");
+double expenses = (Double) dash.get("expenses");
+int fleetAvail  = (Integer) dash.get("fleetAvailable");
+int fleetTotal  = (Integer) dash.get("fleetTotal");
 
-List<Row> transactions = Db.all("SELECT * FROM transactions ORDER BY created_at DESC FETCH FIRST 6 ROWS ONLY");
-List<Row> alerts = Db.all("SELECT * FROM alerts WHERE is_read=0 ORDER BY created_at DESC FETCH FIRST 5 ROWS ONLY");
+@SuppressWarnings("unchecked") List<Row> payments = (List<Row>) dash.get("recentPayments");
+@SuppressWarnings("unchecked") List<Row> alerts = (List<Row>) dash.get("unreadAlerts");
 %><%= c.pageHead("Manager Dashboard") %>
 <div class="portal-wrap">
 <%= c.managerSidebar("dashboard") %>
@@ -38,10 +39,10 @@ List<Row> alerts = Db.all("SELECT * FROM alerts WHERE is_read=0 ORDER BY created
   </div>
 
   <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:18px">
-    <!-- Transactions -->
+    <!-- Payments -->
     <div class="card" style="overflow:hidden">
       <div style="padding:15px 18px;border-bottom:1px solid var(--border-2);font-weight:800;font-size:14px">Recent transactions</div>
-      <% for (Row t : transactions) {
+      <% for (Row t : payments) {
         boolean rental = "Rental".equals(t.s("type"));
         double amt = t.d("amount");
       %>
@@ -49,7 +50,7 @@ List<Row> alerts = Db.all("SELECT * FROM alerts WHERE is_read=0 ORDER BY created
         <span class="badge" style="background:<%= rental ? "var(--ok-bg)" : "var(--warn-bg)" %>;color:<%= rental ? "var(--ok)" : "var(--warn)" %>;font-size:11px"><%= Fn.h(t.s("type")) %></span>
         <div style="flex:1;min-width:0">
           <div class="fw-700 fs-13 mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><%= Fn.h(t.s("ref")) %></div>
-          <div class="fs-12 text-muted"><%= Fn.h(Fn.dateLabel(t.s("transaction_date"))) %> · <%= Fn.h(t.s("method")) %></div>
+          <div class="fs-12 text-muted"><%= Fn.h(Fn.dateLabel(t.s("payment_date"))) %> · <%= Fn.h(t.s("method")) %></div>
         </div>
         <span class="fw-800 fs-14" style="color:<%= amt < 0 ? "var(--danger)" : "var(--ink)" %>"><%= Fn.h(Fn.signedMoney(amt)) %></span>
       </div>

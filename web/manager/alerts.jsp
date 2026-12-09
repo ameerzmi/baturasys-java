@@ -1,4 +1,4 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%!
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%!
 // renderAlertCard() from the PHP version
 static String renderAlertCard(Row a) {
     String sev = a.str("severity");
@@ -31,15 +31,11 @@ Ctx c = new Ctx(request, response);
 
 if (!c.requireManager()) return;
 
-Fn.checkOverdueMaintenance();
-Fn.checkReplacementReminders();
-Fn.checkExpiredPendingPayments();
-
 String filter = c.get("filter", "unread");
-String where  = filter.equals("all") ? "" : "WHERE is_read=0";
-List<Row> alerts = Db.all("SELECT * FROM alerts " + where + " ORDER BY created_at DESC");
+// Runs the overdue-maintenance, equipment-replacement and unpaid-booking checks first
+List<Row> alerts = AlertHandler.listAlerts(filter.equals("all"));
 
-int unreadCount = Db.scalarInt("SELECT COUNT(*) FROM alerts WHERE is_read=0");
+int unreadCount = AlertHandler.countUnread();
 
 // Group into the categories managers need to act on, so nothing gets missed.
 // Each section: {label, icon}

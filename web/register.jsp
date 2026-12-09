@@ -1,4 +1,4 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 if (c.isCustomer()) { c.redirect(c.BASE + "customer/dashboard.jsp"); return; }
@@ -17,30 +17,14 @@ if (c.isPost()) {
     String ic    = c.postTrim("ic");
     String pw    = c.post("pw");
 
-    if (Fn.empty(name) || Fn.empty(email) || Fn.empty(pw)) {
-        error = "Please fill in all required fields.";
-    } else if (pw.length() < 8 || !pw.matches("(?s).*[a-zA-Z].*") || !pw.matches("(?s).*[0-9].*")) {
-        error = "Password must be at least 8 characters with letters and numbers.";
-    } else if (!Fn.empty(ic) && !ic.matches("\\d{12}")) {
-        error = "IC number must be exactly 12 digits with no dashes.";
-    } else {
-        // Check duplicate email
-        if (Db.one("SELECT id FROM customers WHERE email=?", email) != null) {
-            error = "An account with this email already exists. Try logging in.";
-        } else {
-            String hash = BCrypt.hash(pw);
-            long id = Db.insert("INSERT INTO customers (name,email,phone,ic_number,password_hash) VALUES (?,?,?,?,?)",
-                    name, email, phone, Fn.empty(ic) ? null : ic, hash);
-            Row sessCust = new Row();
-            sessCust.put("id", (int) id);
-            sessCust.put("name", name);
-            sessCust.put("email", email);
-            sessCust.put("phone", phone);
-            c.loginCustomer(sessCust);
-            c.setFlash("Account created — welcome to BaturaSys!", "ok");
-            c.redirect(c.BASE + "customer/dashboard.jsp");
-            return;
-        }
+    try {
+        Row sessCust = CustomerHandler.registerCustomer(name, email, phone, ic, pw);
+        c.loginCustomer(sessCust);
+        c.setFlash("Account created — welcome to BaturaSys!", "ok");
+        c.redirect(c.BASE + "customer/dashboard.jsp");
+        return;
+    } catch (HandlerException e) {
+        error = e.getMessage();
     }
 }
 %><%= c.pageHead("Sign up") %><%= c.customerNav() %>

@@ -1,12 +1,11 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 if (!c.requireCustomer()) return;
 Row customer = c.currentCustomer();
 
 // Group bookings by group_ref so multi-item carts show as one entry
-List<Row> bookings = Fn.groupBookings(Db.all("SELECT * FROM bookings WHERE customer_id=? ORDER BY id", customer.i("id")));
-Fn.sortByCreated(bookings, true);
+List<Row> bookings = BookingHandler.viewHistory(customer.i("id"));
 
 int upcoming = 0, completed = 0;
 double spent = 0;
@@ -55,7 +54,7 @@ for (Row b : bookings) {
   <div style="display:flex;flex-direction:column;gap:12px">
     <% for (Row b : bookings) {
       String[] st = Fn.statusBadge(b.s("status"));
-      Activity meta = Fn.activityMeta(b.s("activity_id"));
+      Activity meta = Activity.get(b.s("activity_id"));
       // Build compact activity label for multi-item groups
       Map<String, Integer> actCounts = Fn.countValues(b.s("activity_ids"));
       String actTitle;
@@ -64,7 +63,7 @@ for (Row b : bookings) {
       } else {
           List<String> parts = new ArrayList<String>();
           for (Map.Entry<String, Integer> e : actCounts.entrySet()) {
-              Activity am = Fn.activityMeta(e.getKey());
+              Activity am = Activity.get(e.getKey());
               parts.add(am.name + (e.getValue() > 1 ? " ×" + e.getValue() : ""));
           }
           actTitle = String.join(", ", parts);

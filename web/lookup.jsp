@@ -1,22 +1,17 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 String error = "";
 if (c.isPost()) {
     String ref = c.postTrim("ref").toUpperCase();
-    if (Fn.empty(ref)) {
-        error = "Please enter a booking reference.";
-    } else {
+    try {
         // Find by group_ref (customer-visible) or individual ref
-        Row b = Db.one("SELECT id, ref, group_ref FROM bookings WHERE group_ref=? OR ref=? ORDER BY id FETCH FIRST 1 ROWS ONLY", ref, ref);
-        if (b == null) {
-            error = "No booking found with this reference number. Please check and try again.";
-        } else {
-            c.allowBookingGroup(Ctx.groupOf(b));   // knowing the reference grants access
-
-            c.redirect(c.BASE + "booking/status.jsp?id=" + b.i("id"));
-            return;
-        }
+        Row b = BookingHandler.lookupBooking(ref);
+        c.allowBookingGroup(Ctx.groupOf(b));   // knowing the reference grants access
+        c.redirect(c.BASE + "booking/status.jsp?id=" + b.i("id"));
+        return;
+    } catch (HandlerException e) {
+        error = e.getMessage();
     }
 }
 %><%= c.pageHead("Check booking") %><%= c.customerNav("lookup") %>

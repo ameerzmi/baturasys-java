@@ -1,10 +1,10 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, java.security.SecureRandom, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 if (!c.requireCustomer()) return;
 Row customer = c.currentCustomer();
 
-Row profile = Db.one("SELECT * FROM customers WHERE id=?", customer.i("id"));
+Row profile = CustomerHandler.getProfile(customer.i("id"));
 
 String profileError = "", pwError = "";
 
@@ -13,61 +13,38 @@ if (c.isPost()) {
 
     if (action.equals("update_profile")) {
         String name  = c.postTrim("name");
-        String phone = c.postTrim("phone");
         String email = c.postTrim("email");
-
-        String phoneDigits = phone.replaceAll("\\D", "");
-        if (Fn.empty(name) || Fn.empty(email)) {
-            profileError = "Name and email are required.";
-        } else if (!phone.isEmpty() && phoneDigits.length() != 10) {
-            profileError = "Phone number must be in the format 012-3456789.";
-        } else {
-            if (Db.one("SELECT id FROM customers WHERE email=? AND id <> ?", email, customer.i("id")) != null) {
-                profileError = "This email has already been registered.";
-            } else {
-                phone = !phoneDigits.isEmpty() ? phoneDigits.substring(0, 3) + "-" + phoneDigits.substring(3) : "";
-                Db.exec("UPDATE customers SET name=?,phone=?,email=? WHERE id=?", name, phone, email, customer.i("id"));
-                customer.put("name", name);
-                customer.put("email", email);
-                customer.put("phone", phone);
-                c.sessSet("customer", customer);
-                c.setFlash("Profile updated", "ok");
-                c.redirect(c.BASE + "customer/profile.jsp");
-                return;
-            }
+        try {
+            String phone = CustomerHandler.updateProfile(customer.i("id"), name, c.postTrim("phone"), email);
+            customer.put("name", name);
+            customer.put("email", email);
+            customer.put("phone", phone);
+            c.sessSet("customer", customer);
+            c.setFlash("Profile updated", "ok");
+            c.redirect(c.BASE + "customer/profile.jsp");
+            return;
+        } catch (HandlerException e) {
+            profileError = e.getMessage();
         }
     } else if (action.equals("change_password")) {
-        String oldPw = c.post("old_pw");
-        String newPw = c.post("new_pw");
-        if (!BCrypt.verify(oldPw, profile.s("password_hash"))) {
-            pwError = "Current password is incorrect.";
-        } else if (newPw.length() < 8 || !newPw.matches("(?s).*[a-zA-Z].*") || !newPw.matches("(?s).*[0-9].*")) {
-            pwError = "New password must be 8+ characters with letters and numbers.";
-        } else {
-            Db.exec("UPDATE customers SET password_hash=? WHERE id=?", BCrypt.hash(newPw), customer.i("id"));
+        try {
+            CustomerHandler.changePassword(customer.i("id"), c.post("old_pw"), c.post("new_pw"));
             c.setFlash("Password updated.", "ok");
             c.redirect(c.BASE + "customer/profile.jsp");
             return;
+        } catch (HandlerException e) {
+            pwError = e.getMessage();
         }
     } else if (action.equals("delete_account")) {
-        // Check no active confirmed bookings
-        if (Db.scalarInt("SELECT COUNT(*) FROM bookings WHERE customer_id=? AND status='CONFIRMED'", customer.i("id")) > 0) {
-            profileError = "You have an upcoming confirmed booking. Cancel it first.";
-        } else {
-            // Scrub personal details but keep the row so past bookings
-            // (which store their own name/phone snapshot) still tally up.
-            String anonEmail = "deactivated-" + customer.i("id") + "@deleted.local";
-            byte[] rnd = new byte[32];
-            new SecureRandom().nextBytes(rnd);
-            StringBuilder hex = new StringBuilder();
-            for (byte bt : rnd) hex.append(String.format("%02x", bt));
-            String randomPw = BCrypt.hash(hex.toString());
-            Db.exec("UPDATE customers SET name='Deactivated User', email=?, phone=NULL, ic_number=NULL, password_hash=?, status='Deactivated' WHERE id=?",
-                    anonEmail, randomPw, customer.i("id"));
+        try {
+            // Personal details are removed but the row is kept so past bookings still tally up
+            CustomerHandler.deleteAccount(customer.i("id"));
             c.logoutAll();
             c.setFlash("Account deactivated", "ok");
             c.redirect(c.BASE + "index.jsp");
             return;
+        } catch (HandlerException e) {
+            profileError = e.getMessage();
         }
     }
 }

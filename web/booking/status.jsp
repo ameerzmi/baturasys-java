@@ -1,10 +1,10 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 int id = Fn.toInt(c.has("id") ? c.get("id") : (c.sess("current_booking_id") != null ? c.sess("current_booking_id").toString() : "0"));
 if (id == 0) { c.redirect(c.BASE + "lookup.jsp"); return; }
 
-Row first = Db.one("SELECT * FROM bookings WHERE id=?", id);
+Row first = BookingHandler.getBooking(id);
 if (first == null) { c.redirect(c.BASE + "lookup.jsp"); return; }
 
 // Only the owner, staff/manager, or someone who made / looked up this booking may see it
@@ -15,15 +15,8 @@ if (!c.canViewBooking(first)) {
 }
 
 // Load all bookings in the same group
-String gref = first.s("group_ref");
-List<Row> groupBookings;
-if (!Fn.empty(gref)) {
-    groupBookings = Db.all("SELECT * FROM bookings WHERE group_ref=? ORDER BY id", gref);
-} else {
-    groupBookings = new ArrayList<>();
-    groupBookings.add(first);
-    gref = first.s("ref");
-}
+String gref = Booking.groupOf(first);
+List<Row> groupBookings = BookingHandler.getGroup(first);
 if (groupBookings.isEmpty()) { c.redirect(c.BASE + "lookup.jsp"); return; }
 
 String displayRef  = gref;
@@ -31,7 +24,7 @@ Row mainBooking    = groupBookings.get(0);
 String status      = mainBooking.s("status");
 double totalAmount = 0;
 for (Row b : groupBookings) totalAmount += b.d("amount");
-Activity firstMeta = Fn.activityMeta(mainBooking.s("activity_id"));
+Activity firstMeta = Activity.get(mainBooking.s("activity_id"));
 Row customer       = c.currentCustomer();
 
 // For re-upload: restore session so step4 knows which bookings to update
@@ -107,7 +100,7 @@ int n = groupBookings.size();
       <div style="border-top:1px solid var(--border-2);padding-top:14px;margin-bottom:14px">
         <div class="fw-800 fs-13 mb-10">Booking items</div>
         <% for (Row b : groupBookings) {
-          Activity bMeta = Fn.activityMeta(b.s("activity_id"));
+          Activity bMeta = Activity.get(b.s("activity_id"));
           String[] bSt = Fn.statusBadge(b.s("status"));
         %>
         <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--border-2)">

@@ -1,4 +1,4 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, java.time.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, java.time.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 if (!c.requireManager()) return;
@@ -7,29 +7,16 @@ String period = c.get("period", "month");
 String from   = c.get("from");
 String to     = c.get("to");
 
-LocalDate today = LocalDate.now();
-String dateFrom, dateTo;
-if (period.equals("custom") && !Fn.empty(from) && !Fn.empty(to)) {
-    dateFrom = from;
-    dateTo   = to;
-} else if (period.equals("week")) {
-    dateFrom = today.with(DayOfWeek.MONDAY).toString();
-    dateTo   = today.toString();
-} else if (period.equals("year")) {
-    dateFrom = today.withDayOfYear(1).toString();
-    dateTo   = today.toString();
-} else {
-    dateFrom = today.withDayOfMonth(1).toString();
-    dateTo   = today.toString();
-}
+String[] range  = ReportHandler.periodRange(period, from, to);
+String dateFrom = range[0], dateTo = range[1];
 
-double revenue  = Db.scalarDouble("SELECT COALESCE(SUM(amount),0) FROM transactions WHERE type='Rental' AND transaction_date BETWEEN ? AND ?", dateFrom, dateTo);
-double expenses = Db.scalarDouble("SELECT COALESCE(SUM(ABS(amount)),0) FROM transactions WHERE type='Expense' AND transaction_date BETWEEN ? AND ?", dateFrom, dateTo);
-int txCount     = Db.scalarInt("SELECT COUNT(*) FROM transactions WHERE transaction_date BETWEEN ? AND ?", dateFrom, dateTo);
+Map<String, Object> report = ReportHandler.getReport(dateFrom, dateTo);
+double revenue  = (Double) report.get("revenue");
+double expenses = (Double) report.get("expenses");
+int txCount     = (Integer) report.get("count");
 
-List<Row> transactions = Db.all("SELECT * FROM transactions WHERE transaction_date BETWEEN ? AND ? ORDER BY transaction_date DESC, created_at DESC", dateFrom, dateTo);
-
-List<Row> byType = Db.all("SELECT type, SUM(amount) as total, COUNT(*) as cnt FROM transactions WHERE transaction_date BETWEEN ? AND ? GROUP BY type ORDER BY total DESC", dateFrom, dateTo);
+@SuppressWarnings("unchecked") List<Row> payments = (List<Row>) report.get("payments");
+@SuppressWarnings("unchecked") List<Row> byType = (List<Row>) report.get("byType");
 %><%= c.pageHead("Financial Reports") %>
 <div class="portal-wrap">
 <%= c.managerSidebar("reports") %>
@@ -86,13 +73,13 @@ List<Row> byType = Db.all("SELECT type, SUM(amount) as total, COUNT(*) as cnt FR
   </div>
 
   <div style="display:grid;grid-template-columns:1.6fr 1fr;gap:18px;margin-bottom:18px">
-    <!-- Transaction log -->
+    <!-- Payment log -->
     <div class="card" style="overflow:hidden">
       <div style="padding:15px 18px;border-bottom:1px solid var(--border-2);font-weight:800;font-size:14px">Transaction log</div>
-      <% if (transactions.isEmpty()) { %>
+      <% if (payments.isEmpty()) { %>
       <div style="padding:28px;text-align:center;color:var(--muted);font-size:13px">No transactions in this period.</div>
       <% } %>
-      <% for (Row t : transactions) {
+      <% for (Row t : payments) {
         boolean rental = "Rental".equals(t.s("type"));
         double amt = t.d("amount");
       %>
@@ -100,7 +87,7 @@ List<Row> byType = Db.all("SELECT type, SUM(amount) as total, COUNT(*) as cnt FR
         <span class="badge" style="background:<%= rental ? "var(--ok-bg)" : "var(--warn-bg)" %>;color:<%= rental ? "var(--ok)" : "var(--warn)" %>;font-size:11px"><%= Fn.h(t.s("type")) %></span>
         <div style="flex:1;min-width:0">
           <div class="fw-700 fs-13 mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><%= Fn.h(t.s("ref")) %></div>
-          <div class="fs-12 text-muted"><%= Fn.h(Fn.dateLabel(t.s("transaction_date"))) %> · <%= Fn.h(t.s("method")) %></div>
+          <div class="fs-12 text-muted"><%= Fn.h(Fn.dateLabel(t.s("payment_date"))) %> · <%= Fn.h(t.s("method")) %></div>
         </div>
         <span class="fw-800 fs-14" style="color:<%= amt < 0 ? "var(--danger)" : "var(--ink)" %>"><%= Fn.h(Fn.signedMoney(amt)) %></span>
       </div>
