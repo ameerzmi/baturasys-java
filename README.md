@@ -48,8 +48,13 @@ usual places: `uploads/`, `database/baturasys_derby.sql`, `nbproject/private/`).
 ## Project layout
 
 ```
-src/java/com/baturasys/   Java classes (DB access, helpers, API servlets)
-web/                      JSP pages (same names/folders as the PHP pages), assets, WEB-INF
+src/java/com/baturasys/
+  view/              View layer: servlets for the /api JSON actions, AppFilter, Ctx (page/session helper)
+  domain/handler/    Domain layer - handler (control) classes: BookingHandler, PaymentHandler, ...
+  domain/entity/     Domain layer - entity classes: Booking, Payment, Watercraft, ...
+  dataaccess/        Data access layer: one DA class per table (BookingDA, PaymentDA, ...) + Db, DbInit, DemoSeed
+  util/              Shared helpers: Fn (formatting), Row, Json, Config, BCrypt
+web/                      View layer: JSP pages (same names/folders as the PHP pages), assets, WEB-INF
 web/WEB-INF/schema.sql    database tables (created automatically on first run)
 web/WEB-INF/web.xml       configuration: db.url, db.user, db.pass, upload.dir
 database/                 notes about the Java DB database
@@ -57,16 +62,35 @@ Dockerfile, render.yaml   how the review site is built and hosted (Render.com)
 TEST-REPORT.md            security / test findings and their status
 ```
 
+### Three layers
+
+The packages follow the layers and class names of the SDD design class diagram.
+
+| Layer | Package | May call |
+|---|---|---|
+| View | `web/*.jsp`, `com.baturasys.view` | handlers (and entity constants / value objects such as `Activity`, `BookingItem`, `Booking.slots()`) |
+| Domain | `com.baturasys.domain.handler`, `com.baturasys.domain.entity` | entities and data access classes |
+| Data access | `com.baturasys.dataaccess` | the database (only this package runs SQL) |
+
+`Db`'s query methods are package-private, so a JSP or servlet that tries to run SQL directly will not
+compile. A handler signals a problem the user should see (invalid input, wrong status) by throwing
+`HandlerException`; JSPs show its message and the `/api` servlets return it as a JSON error.
+The one exception is `AppFilter`, which calls `DbInit.ensure` / `Db.release` around every request
+(infrastructure, not business logic).
+
+To add a feature: SQL goes in a `...DA` class, rules go in the handler (or the entity if it belongs
+to one object), and the JSP / servlet only reads the request, calls the handler and shows the result.
+
 ### PHP → Java map
 
 | PHP | Java |
 |---|---|
-| `includes/db.php` | `Db.java` (+ `Row.java`) |
-| `includes/functions.php` | `Fn.java` |
-| `includes/auth.php`, `includes/layout.php` | `Ctx.java` |
-| `password_hash` / `password_verify` | `BCrypt.java` (compatible with PHP `$2y$` hashes) |
-| `api/*.php` | `BookingActionServlet`, `StaffActionServlet`, `ManagerActionServlet` (`/api/...`) |
-| `setup.php` | `setup.jsp` + `DemoSeed.java` (manager login + confirmation required) |
+| `includes/db.php` | `dataaccess/Db.java` (+ `util/Row.java`) and the `...DA` classes |
+| `includes/functions.php` | `util/Fn.java` (formatting) + the domain handlers and entities |
+| `includes/auth.php`, `includes/layout.php` | `view/Ctx.java` (login checks: `LoginHandler`) |
+| `password_hash` / `password_verify` | `util/BCrypt.java` (compatible with PHP `$2y$` hashes) |
+| `api/*.php` | `view/BookingActionServlet`, `StaffActionServlet`, `ManagerActionServlet` (`/api/...`) |
+| `setup.php` | `setup.jsp` + `dataaccess/DemoSeed.java` (manager login + confirmation required) |
 | every other `X.php` | `web/X.jsp` |
 
 ### Configuration

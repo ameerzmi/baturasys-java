@@ -1,9 +1,9 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 if (!c.requireManager()) return;
 
-List<Row> staffList = Db.all("SELECT * FROM staff ORDER BY staff_id");
+List<Row> staffList = StaffHandler.listStaff();
 %><%= c.pageHead("Staff Accounts") %>
 <div class="portal-wrap">
 <%= c.managerSidebar("staff") %>

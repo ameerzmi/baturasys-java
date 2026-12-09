@@ -1,13 +1,12 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 if (!c.requireStaff()) return;
 
-Fn.checkExpiredPendingPayments();
 
-// Group bookings by group_ref (or individual ref for old bookings without group_ref)
-List<Row> pending = Fn.groupBookings(Db.all("SELECT * FROM bookings WHERE status = 'AWAITING_VERIFICATION' ORDER BY id"));
-Fn.sortByCreated(pending, false);
+
+// Expired unpaid bookings are cancelled first
+List<Row> pending = PaymentHandler.getVerificationQueue();
 %><%= c.pageHead("Verify Payments") %>
 <div class="portal-wrap">
 <%= c.staffSidebar("verify") %>
@@ -30,7 +29,7 @@ Fn.sortByCreated(pending, false);
     <% for (Row row : pending) {
       List<String> actLabels = new ArrayList<String>();
       for (Map.Entry<String, Integer> e : Fn.countValues(row.s("activity_ids")).entrySet()) {
-          Activity m = Fn.activityMeta(e.getKey());
+          Activity m = Activity.get(e.getKey());
           actLabels.add(Fn.h(m.name) + (e.getValue() > 1 ? " <span style=\"color:var(--brand);font-size:11px\">×" + e.getValue() + "</span>" : ""));
       }
       String actDisplay = String.join(", ", actLabels);

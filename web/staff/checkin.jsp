@@ -1,16 +1,14 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 if (!c.requireStaff()) return;
 
-List<Row> confirmed = Db.all("SELECT b.*, w.name as wc_name FROM bookings b "
-    + "LEFT JOIN watercraft w ON b.watercraft_id = w.identifier "
-    + "WHERE b.status = 'CONFIRMED' ORDER BY b.booking_date, b.slot");
+List<Row> confirmed = RentalHandler.getConfirmedBookings();
 
-List<Row> equipment = Db.all("SELECT * FROM equipment WHERE status='Active' ORDER BY type, size, equipment_id");
+List<Row> equipment = EquipmentHandler.listIssuable();
 
 // Equipment IDs currently checked out in active bookings
-Set<String> takenIds = Fn.takenEquipmentIds();
+Set<String> takenIds = EquipmentHandler.takenIds();
 
 // Watercraft options are fetched per-booking via AJAX when the modal opens.
 %><%= c.pageHead("Check-in") %>
@@ -40,7 +38,7 @@ Set<String> takenIds = Fn.takenEquipmentIds();
       <span>Reference</span><span>Customer</span><span>Activity</span><span>Slot</span><span style="text-align:right">Action</span>
     </div>
     <% for (Row b : confirmed) {
-      Activity meta = Fn.activityMeta(b.s("activity_id"));
+      Activity meta = Activity.get(b.s("activity_id"));
       int hrs = b.i("hours");
     %>
     <div class="data-table-row bsy-row" style="grid-template-columns:1.2fr 1fr 1fr 1fr 0.8fr">

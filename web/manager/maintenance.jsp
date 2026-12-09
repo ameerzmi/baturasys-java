@@ -1,15 +1,11 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 if (!c.requireManager()) return;
+List<Row> tasks = MaintenanceHandler.listTasks();
 
-List<Row> tasks = Db.all("SELECT t.*, w.name as wc_name, s.name as staff_name FROM maintenance_tasks t "
-    + "LEFT JOIN watercraft w ON t.watercraft_id = w.identifier "
-    + "LEFT JOIN staff s ON t.assignee_id = s.staff_id "
-    + "ORDER BY CASE WHEN t.status='OVERDUE' THEN 1 WHEN t.status='IN_PROGRESS' THEN 2 WHEN t.status='SCHEDULED' THEN 3 WHEN t.status='COMPLETED' THEN 4 WHEN t.status='APPROVED' THEN 5 ELSE 0 END, t.scheduled_date");
-
-List<Row> staff = Db.all("SELECT staff_id, name FROM staff WHERE status='Active' ORDER BY name");
-List<Row> watercraft = Db.all("SELECT identifier, name FROM watercraft WHERE status <> 'RETIRED' ORDER BY identifier");
+List<Row> staff = StaffHandler.listActiveStaff();
+List<Row> watercraft = WatercraftHandler.listNotRetired();
 
 Map<String, String[]> stMap = new HashMap<String, String[]>();
 stMap.put("SCHEDULED",   new String[]{"Scheduled", "#eef1f1", "#56646a"});

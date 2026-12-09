@@ -1,4 +1,4 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 if (c.isCustomer()) { c.redirect(c.BASE + "customer/dashboard.jsp"); return; }
@@ -7,32 +7,15 @@ String error = "";
 if (c.isPost()) {
     String email = c.postTrim("email");
     String pw    = c.post("pw");
-    String lockMsg;
-
-    if (Fn.empty(email) || Fn.empty(pw)) {
-        error = "Please enter your email and password.";
-    } else if ((lockMsg = Fn.checkLoginLockout(email, "customer")) != null) {
-        error = lockMsg;
-    } else {
-        Row cu = Db.one("SELECT * FROM customers WHERE email=?", email);
-        if (cu == null || !BCrypt.verify(pw, cu.s("password_hash"))) {
-            Fn.recordFailedLogin(email, "customer");
-            error = "Incorrect email or password. Please try again.";
-        } else if ("Deactivated".equals(cu.s("status"))) {
-            error = "This account has been deactivated.";
-        } else {
-            Fn.resetLoginAttempts(email, "customer");
-            Row sessCust = new Row();
-            sessCust.put("id", cu.i("id"));
-            sessCust.put("name", cu.s("name"));
-            sessCust.put("email", cu.s("email"));
-            sessCust.put("phone", cu.s("phone"));
-            c.loginCustomer(sessCust);
-            c.setFlash("Welcome back, " + Fn.firstName(cu.s("name")) + "!", "ok");
-            String redirect = c.has("redirect") ? c.get("redirect") : (c.BASE + "customer/dashboard.jsp");
-            c.redirect(redirect);
-            return;
-        }
+    try {
+        Row sessCust = LoginHandler.loginCustomer(email, pw);
+        c.loginCustomer(sessCust);
+        c.setFlash("Welcome back, " + Fn.firstName(sessCust.s("name")) + "!", "ok");
+        String redirect = c.has("redirect") ? c.get("redirect") : (c.BASE + "customer/dashboard.jsp");
+        c.redirect(redirect);
+        return;
+    } catch (HandlerException e) {
+        error = e.getMessage();
     }
 }
 %><%= c.pageHead("Log in") %><%= c.customerNav() %>

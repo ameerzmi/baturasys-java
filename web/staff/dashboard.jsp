@@ -1,13 +1,13 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 if (!c.requireStaff()) return;
 Row staff = c.currentStaff();
 
-int pending  = Db.scalarInt("SELECT COUNT(*) FROM bookings WHERE status='AWAITING_VERIFICATION'");
-int checkins = Db.scalarInt("SELECT COUNT(*) FROM bookings WHERE status='CONFIRMED'");
-int active   = Db.scalarInt("SELECT COUNT(*) FROM bookings WHERE status='CHECKED_IN'");
-int myTasks  = Db.scalarInt("SELECT COUNT(*) FROM maintenance_tasks WHERE assignee_id=? AND status IN ('SCHEDULED','IN_PROGRESS','OVERDUE')", staff.s("staff_id"));
+int pending  = BookingHandler.countByStatus(Booking.AWAITING_VERIFICATION);
+int checkins = BookingHandler.countByStatus(Booking.CONFIRMED);
+int active   = BookingHandler.countByStatus(Booking.CHECKED_IN);
+int myTasks  = MaintenanceHandler.countOpenTasks(staff.s("staff_id"));
 %><%= c.pageHead("Staff Dashboard") %>
 <div class="portal-wrap">
 <%= c.staffSidebar("dashboard") %>

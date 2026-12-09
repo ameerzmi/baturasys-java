@@ -1,9 +1,9 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 if (!c.requireManager()) return;
 
-List<Row> watercraft = Db.all("SELECT * FROM watercraft ORDER BY identifier");
+List<Row> watercraft = WatercraftHandler.listWatercraft();
 %><%= c.pageHead("Watercraft") %>
 <div class="portal-wrap">
 <%= c.managerSidebar("watercraft") %>
@@ -19,7 +19,7 @@ List<Row> watercraft = Db.all("SELECT * FROM watercraft ORDER BY identifier");
 
   <div class="wc-grid">
     <% for (Row w : watercraft) {
-      Activity meta = Fn.activityMeta(w.s("activity_id"));
+      Activity meta = Activity.get(w.s("activity_id"));
       String status = w.str("status");
       String stBg, stFg, stLabel;
       if (status.equals("AVAILABLE"))              { stBg = "var(--ok-bg)";   stFg = "var(--ok)";   stLabel = "Available"; }

@@ -1,9 +1,9 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 if (!c.requireStaff()) return;
 
-List<Row> active = Db.all("SELECT b.*, w.name as wc_name FROM bookings b LEFT JOIN watercraft w ON b.watercraft_id=w.identifier WHERE b.status='CHECKED_IN' ORDER BY b.checkin_at");
+List<Row> active = RentalHandler.getActiveRentals();
 %><%= c.pageHead("Rental Returns") %>
 <div class="portal-wrap">
 <%= c.staffSidebar("returns") %>
@@ -21,7 +21,7 @@ List<Row> active = Db.all("SELECT b.*, w.name as wc_name FROM bookings b LEFT JO
   <% } else { %>
   <div style="display:flex;flex-direction:column;gap:13px">
     <% for (Row b : active) {
-      Activity meta = Fn.activityMeta(b.s("activity_id"));
+      Activity meta = Activity.get(b.s("activity_id"));
       String wcName = Fn.coalesce(b.s("wc_name"), b.s("watercraft_id"));
     %>
     <div class="card card-p flex items-center gap-14">

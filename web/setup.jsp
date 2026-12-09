@@ -1,4 +1,4 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, java.time.LocalDate, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, java.time.LocalDate, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 /*
  * BaturaSys Setup Script
  * Run once at http://localhost:8080/BaturaSysJava/setup.jsp after importing the SQL schema.
@@ -9,14 +9,14 @@ List<String> errors = new ArrayList<String>();
 List<String> messages = new ArrayList<String>();
 
 // Check tables exist (CAST: system columns use a different collation than this database)
-boolean noTables = Db.scalarInt("SELECT COUNT(*) FROM SYS.SYSTABLES WHERE CAST(TABLETYPE AS VARCHAR(1))='T'") == 0;
+boolean noTables = !SettingHandler.hasTables();
 
 // This page DELETES ALL DATA: manager login required, and it only runs from the
 // confirmation form (POST with confirm=RESET) - never from simply opening the page.
 boolean confirmed = false;
 if (!noTables) {
     // Fresh install (no manager accounts yet) can't log in, so it may seed without one.
-    boolean freshInstall = Db.scalarInt("SELECT COUNT(*) FROM managers") == 0;
+    boolean freshInstall = SettingHandler.isFreshInstall();
     if (!freshInstall && !c.requireManager()) return;
     confirmed = c.isPost() && "RESET".equals(c.post("confirm"));
 }
@@ -25,9 +25,9 @@ try {
     if (noTables || !confirmed) {
         // nothing to do yet
     } else {
-        DemoSeed.run(messages);
+        SettingHandler.resetDemoData(messages);
     }
-} catch (Db.DbException e) {
+} catch (RuntimeException e) {
     errors.add("Database error: " + e.getMessage());
 }
 
@@ -62,7 +62,7 @@ code{background:#e4f2f3;border-radius:5px;padding:1px 5px;font-size:12px;color:#
   </div>
   <% if (!confirmed && errors.isEmpty()) { %>
     <div class="err">⚠ This will <strong>permanently delete all bookings, customers, staff, equipment,
-      watercraft, maintenance tasks, transactions, alerts and settings</strong> and replace them with demo data.</div>
+      watercraft, maintenance tasks, payments, alerts and settings</strong> and replace them with demo data.</div>
     <form method="POST" style="margin-top:18px">
       <label style="font-size:13.5px;color:#5e767c">Type <code>RESET</code> to confirm</label><br>
       <input name="confirm" autocomplete="off" style="margin-top:8px;padding:10px 12px;border:1px solid #cfdcde;border-radius:10px;font-size:14px;width:200px">

@@ -1,9 +1,9 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 if (!c.requireManager()) return;
 
-Map<String, String> s = Fn.getAllSettings();
+Map<String, String> s = SettingHandler.getAllSettings();
 %><%= c.pageHead("System Settings") %>
 <div class="portal-wrap">
 <%= c.managerSidebar("settings") %>
@@ -65,8 +65,8 @@ Map<String, String> s = Fn.getAllSettings();
     <div class="data-table-head" style="display:grid;grid-template-columns:32px 1.3fr 1fr 1fr 70px;gap:10px;padding:0 2px 8px">
       <span></span><span>Activity</span><span>Unit</span><span>Rate (RM)</span><span></span>
     </div>
-    <% for (String aid : Fn.ACTIVITY_IDS) {
-      Activity m = Fn.activityMeta(aid);
+    <% for (String aid : Activity.IDS) {
+      Activity m = Activity.get(aid);
     %>
     <form id="act-form-<%= aid %>" style="display:grid;grid-template-columns:32px 1.3fr 1fr 1fr 70px;gap:10px;align-items:center;padding:8px 2px;border-bottom:1px solid var(--border-2)">
       <input type="hidden" name="action" value="save_activity">

@@ -1,12 +1,12 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 if (!c.requireStaff()) return;
 
-List<Row> equipment = Db.all("SELECT * FROM equipment WHERE status <> 'Retired' ORDER BY type, size, equipment_id");
+List<Row> equipment = EquipmentHandler.listInUse();
 
 // Equipment IDs currently checked out
-Set<String> takenIds = Fn.takenEquipmentIds();
+Set<String> takenIds = EquipmentHandler.takenIds();
 %><%= c.pageHead("Equipment") %>
 <div class="portal-wrap">
 <%= c.staffSidebar("equipment") %>

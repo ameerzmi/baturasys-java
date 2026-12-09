@@ -1,9 +1,9 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 if (!c.requireManager()) return;
 
-Map<String, String> settings = Fn.getAllSettings();
+Map<String, String> settings = SettingHandler.getAllSettings();
 // Same setting the QR upload saves (and the customer payment page reads).
 // (Fixed: the PHP version read 'duitnow_qr_path', so the QR never showed here.)
 String qrPath = Fn.opt(settings, "qr_image_path", "");

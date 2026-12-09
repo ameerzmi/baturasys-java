@@ -1,4 +1,4 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.*" %><%
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.*, com.baturasys.view.*, com.baturasys.domain.handler.*, com.baturasys.domain.entity.*, com.baturasys.util.*" %><%
 Ctx c = new Ctx(request, response);
 
 if (c.isStaff())   { c.redirect(c.BASE + "staff/dashboard.jsp"); return; }
@@ -15,46 +15,15 @@ if (c.isPost()) {
     if (!role.equals("manager")) role = "staff";
     String userId = c.postTrim("id");
     String pw     = c.post("pw");
-    String lockMsg;
-
-    if (Fn.empty(userId) || Fn.empty(pw)) {
-        error = "Please enter your ID and password to continue.";
-    } else if ((lockMsg = Fn.checkLoginLockout(userId, role)) != null) {
-        error = lockMsg;
-    } else if (role.equals("manager")) {
-        Row mgr = Db.one("SELECT * FROM managers WHERE manager_id=? OR email=?", userId, userId);
-        if (mgr != null && BCrypt.verify(pw, mgr.s("password_hash"))) {
-            Fn.resetLoginAttempts(userId, role);
-            Row m = new Row();
-            m.put("id", mgr.i("id"));
-            m.put("manager_id", mgr.s("manager_id"));
-            m.put("name", mgr.s("name"));
-            c.loginManager(m);
-            c.sessSet("portal_welcome", mgr.s("name"));
-            c.redirect(c.BASE + "manager/dashboard.jsp");
-            return;
-        } else {
-            Fn.recordFailedLogin(userId, role);
-            error = "Invalid Manager ID or password.";
-        }
-    } else {
-        Row sf = Db.one("SELECT * FROM staff WHERE staff_id=? AND status='Active'", userId);
-        if (sf != null && BCrypt.verify(pw, sf.s("password_hash"))) {
-            Fn.resetLoginAttempts(userId, role);
-            Db.exec("UPDATE staff SET last_login=CURRENT_TIMESTAMP WHERE id=?", sf.i("id"));
-            Row s = new Row();
-            s.put("id", sf.i("id"));
-            s.put("staff_id", sf.s("staff_id"));
-            s.put("name", sf.s("name"));
-            s.put("role", sf.s("role"));
-            c.loginStaff(s);
-            c.sessSet("portal_welcome", sf.s("name"));
-            c.redirect(c.BASE + "staff/dashboard.jsp");
-            return;
-        } else {
-            Fn.recordFailedLogin(userId, role);
-            error = sf == null ? "Staff ID not found or account deactivated." : "Incorrect password.";
-        }
+    try {
+        Row user = LoginHandler.loginPortal(role, userId, pw);
+        if (role.equals("manager")) c.loginManager(user);
+        else c.loginStaff(user);
+        c.sessSet("portal_welcome", user.s("name"));
+        c.redirect(c.BASE + (role.equals("manager") ? "manager/dashboard.jsp" : "staff/dashboard.jsp"));
+        return;
+    } catch (HandlerException e) {
+        error = e.getMessage();
     }
 }
 %><%= c.pageHead("Staff & Manager Login") %>
